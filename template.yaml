@@ -1,0 +1,186 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Anubhav - voice-to-knowledge-card app (website and API on Lambda)
+
+# What this stack creates, and why each piece exists:
+#   Function        the FastAPI backend and the built website, run on demand
+#   Function URL    a public https address for that function (no 29-second limit like API Gateway)
+#   UploadsBucket   private bucket where phones put voice clips and photos
+#   SiteBucket, Distribution   only with UseCloudFront=true: serve the website through CloudFront
+#   The database is NOT here: any reachable PostgreSQL (we use Amazon RDS), passed in as DatabaseUrl.
+
+Parameters:
+  DatabaseUrl:
+    Type: String
+    NoEcho: true
+    Description: Postgres connection string, e.g. postgresql://user:pass@host/db?sslmode=require
+  LlmProvider:
+    Type: String
+    Default: groq
+    AllowedValues: [groq, gemini, bedrock]
+  AsrProvider:
+    Type: String
+    Default: groq
+    AllowedValues: [groq, transcribe]
+  GroqApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+  SarvamApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+  TtsProvider:
+    Type: String
+    Default: sarvam
+    AllowedValues: [sarvam, polly]
+  LlmModelFast:
+    Type: String
+    Default: openai/gpt-oss-20b
+  LlmModelSmart:
+    Type: String
+    Default: openai/gpt-oss-120b
+  UseCloudFront:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: CloudFront needs an account verified by AWS Support. Without it the Lambda serves the website.
+
+Conditions:
+  Cdn: !Equals [!Ref UseCloudFront, "true"]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+
+Resources:
+  Function:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/.build/
+      Handler: app.main.handler
+      MemorySize: 512
+      Timeout: 120 # building a card makes two AI calls; Function URLs allow up to 15 minutes
+      FunctionUrlConfig:
+        AuthType: NONE # the app identifies users itself (X-User-Id)
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub "${UploadsBucket.Arn}/*"
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: "*" # Polly has no per-resource permissions
+            - Effect: Allow
+              Action: s3:ListBucket # so a missing file reads as "not found", not "denied"
+              Resource: !GetAtt UploadsBucket.Arn
+      Environment:
+        Variables:
+          DATABASE_URL: !Ref DatabaseUrl
+          LLM_PROVIDER: !Ref LlmProvider
+          ASR_PROVIDER: !Ref AsrProvider
+          GROQ_API_KEY: !Ref GroqApiKey
+          GEMINI_API_KEY: !Ref GeminiApiKey
+          LLM_MODEL_FAST: !Ref LlmModelFast
+          LLM_MODEL_SMART: !Ref LlmModelSmart
+          SARVAM_API_KEY: !Ref SarvamApiKey
+          TTS_PROVIDER: !Ref TtsProvider
+          S3_BUCKET: !Ref UploadsBucket
+          CORS_ORIGINS: !If [Cdn, !Sub "https://${Distribution.DomainName}", ""]
+
+  UploadsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      CorsConfiguration:
+        CorsRules:
+          # uploads use short-lived signed links, which are the real protection
+          - AllowedOrigins: [!If [Cdn, !Sub "https://${Distribution.DomainName}", "*"]]
+            AllowedMethods: [PUT, GET]
+            AllowedHeaders: ["*"]
+            MaxAge: 3000
+
+  SiteBucket:
+    Condition: Cdn
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  SiteAccessControl:
+    Condition: Cdn
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-site"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Distribution:
+    Condition: Cdn
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_200
+        Origins:
+          - Id: site
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt SiteAccessControl.Id
+            S3OriginConfig: { OriginAccessIdentity: "" }
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # AWS managed: CachingOptimized
+        # A single-page app: any unknown address must still open index.html
+        CustomErrorResponses:
+          - { ErrorCode: 403, ResponseCode: 200, ResponsePagePath: /index.html }
+          - { ErrorCode: 404, ResponseCode: 200, ResponsePagePath: /index.html }
+
+  SiteBucketPolicy:
+    Condition: Cdn
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub "${SiteBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+
+Outputs:
+  ApiUrl:
+    Value: !GetAtt FunctionUrl.FunctionUrl
+  SiteUrl:
+    Value: !If [Cdn, !Sub "https://${Distribution.DomainName}", !GetAtt FunctionUrl.FunctionUrl]
+  SiteBucket:
+    Condition: Cdn
+    Value: !Ref SiteBucket
+  DistributionId:
+    Condition: Cdn
+    Value: !Ref Distribution
+  UploadsBucket:
+    Value: !Ref UploadsBucket

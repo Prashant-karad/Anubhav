@@ -1,0 +1,33 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+node_modules/
+dist/
+.aws-sam/
+samples/audio/
+backend/samples/audio/
+*.log
+.DS_Store
+
+# deploy artefacts
+backend/.build/
+.aws-sam/
+samconfig.toml
+
+# generated voice clips (re-create with python -m scripts.make_samples)
+backend/samples/audio/
+backend/.local_storage/
+
+# internal document (pricing, business plan): do not publish
+Anubhav project overview.pdf
+*.egg-info/
+
+# demo video (large, upload to YouTube instead)
+video/
+
+# AWS deployment secrets
+.env.aws

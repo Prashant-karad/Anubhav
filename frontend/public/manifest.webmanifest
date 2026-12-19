@@ -1,0 +1,13 @@
+{
+  "name": "Anubhav",
+  "short_name": "Anubhav",
+  "description": "Save what your best people know about every machine.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#12221e",
+  "theme_color": "#12221e",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

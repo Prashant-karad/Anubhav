@@ -1,0 +1,64 @@
+/* Design tokens. Direction: deep industrial navy, with safety orange kept for the one thing the app
+   exists to do (record knowledge). Status colours always mean the same: green verified, grey
+   unchecked, amber risk, red danger. Light theme only: screens are read in bright shop-floor light. */
+/* Palette: deep enamel green + warm paper + hi-vis safety yellow, taken from factory signage and
+   gear instead of the usual blue SaaS look. Orange is kept only for the record action. */
+
+:root {
+  color-scheme: light;
+
+  --navy: #12221e;
+  --navy-2: #1c3831;
+  --navy-3: #2f5c50;
+  --orange: #e8590c;
+  --orange-hover: #cf4d07;
+  --orange-soft: #ffeee2;
+  --hivis: #ffc82c;
+  --hivis-soft: #fff4cf;
+  --paper-edge: #e0d9c8;
+
+  --bg: #f4f1ea;
+  --surface: #ffffff;
+  --surface-2: #faf8f3;
+  --ink: #16201c;
+  --ink-2: #4a5651;
+  --ink-3: #86908a;
+  --line: #e5e0d4;
+  --line-strong: #d2cbbb;
+  --blue-soft: #e9f1ec;
+
+  --ok: #0f8a4a;
+  --ok-soft: #e3f5ec;
+  --draft: #667069;
+  --draft-soft: #edeae1;
+  --warn: #b25e00;
+  --warn-soft: #fff1d1;
+  --danger: #c4281c;
+  --danger-soft: #fde9e7;
+  --signal: #ffc82c;
+
+  --font-sans: "Inter Variable", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.75rem;
+  --text-2xl: 2.25rem;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 24px;
+  --touch: 56px;
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 6%);
+  --shadow: 0 2px 6px rgb(16 24 40 / 6%), 0 8px 24px rgb(16 24 40 / 6%);
+  --shadow-lg: 0 12px 40px rgb(16 24 40 / 18%);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
